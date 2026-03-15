@@ -6,6 +6,8 @@
 [![Upstream](https://img.shields.io/badge/upstream-v2.3.1-blue)](https://github.com/Nairon-AI/flux/releases/tag/v2.3.1)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/CEQMd6fmXk)
 
+`[█████░░░░░░] ~45%` feature parity with upstream
+
 **Native port of [Flux](https://github.com/Nairon-AI/flux) for [OpenCode](https://github.com/anomalyco/opencode).**
 
 </div>
