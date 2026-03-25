@@ -27,8 +27,8 @@ except ImportError:  # pragma: no cover - optional dependency fallback
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PLUGIN_ROOT = Path(
-    os.environ.get("CLAUDE_PLUGIN_ROOT")
-    or os.environ.get("DROID_PLUGIN_ROOT")
+    os.environ.get("OPENCODE_DIR")
+    or None
     or SCRIPT_DIR.parent
 )
 HOME = Path.home()

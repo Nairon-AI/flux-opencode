@@ -5,7 +5,8 @@ Follow steps in order.
 ## Step 1: Parse mode and options
 
 Set:
-- `PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-${DROID_PLUGIN_ROOT}}"`
+- `ROOT="$(git rev-parse --show-toplevel)"
+OPENCODE_DIR="$ROOT/.opencode"`
 - `PROFILE_SCRIPT="$PLUGIN_ROOT/scripts/profile-manager.py"`
 
 Parse `$ARGUMENTS`:
@@ -27,8 +28,8 @@ mcp_question({
     question: "For profile export, which skills should be included?",
     options: [
       { label: "Both (dedupe)", description: "Combine global + project skills, dedupe by name+hash" },
-      { label: "Global only", description: "Include only ~/.claude/skills" },
-      { label: "Project only", description: "Include only .claude/skills in current repo" }
+      { label: "Global only", description: "Include only ~/.config/opencode/skills" },
+      { label: "Project only", description: "Include only .opencode/skill in current repo" }
     ]
   }]
 })

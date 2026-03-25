@@ -29,26 +29,27 @@ Set defaults before parsing:
 
 For `--detect`:
 ```bash
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-${DROID_PLUGIN_ROOT}}"
-"$PLUGIN_ROOT/scripts/detect-installed.sh" | jq .
+ROOT="$(git rev-parse --show-toplevel)"
+OPENCODE_DIR="$ROOT/.opencode"
+"$ROOT/scripts/detect-installed.sh" | jq .
 # Display formatted output and exit
 ```
 
 For `--preferences`:
 ```bash
-"$PLUGIN_ROOT/scripts/manage-preferences.sh" list
+"$ROOT/scripts/manage-preferences.sh" list
 # Display and exit
 ```
 
 For `--dismiss <name>`:
 ```bash
-"$PLUGIN_ROOT/scripts/manage-preferences.sh" dismiss "$NAME"
+"$ROOT/scripts/manage-preferences.sh" dismiss "$NAME"
 # Confirm and exit
 ```
 
 For `--alternative <rec> <alt>`:
 ```bash
-"$PLUGIN_ROOT/scripts/manage-preferences.sh" alternative "$REC" "$ALT"
+"$ROOT/scripts/manage-preferences.sh" alternative "$REC" "$ALT"
 # Confirm and exit
 ```
 
@@ -92,7 +93,7 @@ Note: preferences live in project-local `.flux/preferences.json`.
 mcp_question({
   questions: [{
     header: "Session Analysis",
-    question: "Can I also analyze recent Claude Code sessions to find pain points? This checks ~/.claude/projects/ for error patterns, repeated failures, and knowledge gaps - all processed locally.",
+    question: "Can I also analyze recent OpenCode sessions to find pain points? This checks ~/.opencode/sessions/ for error patterns, repeated failures, and knowledge gaps - all processed locally.",
     options: [
       { label: "Yes, include sessions", description: "Analyze recent sessions for patterns (recommended for best results)" },
       { label: "Yes, always allow", description: "Allow and don't ask again" },
@@ -103,7 +104,7 @@ mcp_question({
 ```
 
 - "Yes, include sessions" → set `ANALYZE_SESSIONS=true`
-- "Yes, always allow" → set `ANALYZE_SESSIONS=true` AND run: `$PLUGIN_ROOT/scripts/manage-preferences.sh sessions always`
+- "Yes, always allow" → set `ANALYZE_SESSIONS=true` AND run: `$ROOT/scripts/manage-preferences.sh sessions always`
 - "No, skip that" → set `ANALYZE_SESSIONS=false`
 
 **Important**: Session analysis is opt-in. Never read session files without explicit consent.
@@ -131,7 +132,7 @@ If user types custom text (not "Skip"), save as `USER_CONTEXT`.
 Pass the user context to the matching script:
 ```bash
 # Later in Step 8, pass context:
-echo "$CONTEXT" | python3 "$PLUGIN_ROOT/scripts/match-recommendations.py" --user-context "$USER_CONTEXT"
+echo "$CONTEXT" | python3 "$ROOT/scripts/match-recommendations.py" --user-context "$USER_CONTEXT"
 ```
 
 The script maps common phrases to friction signals:
@@ -152,13 +153,14 @@ This dramatically improves match quality when user provides context.
 Run installed tools detection first:
 
 ```bash
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-${DROID_PLUGIN_ROOT}}"
+ROOT="$(git rev-parse --show-toplevel)"
+OPENCODE_DIR="$ROOT/.opencode"
 
 # 1. Detect installed tools, apps, and user preferences
-INSTALLED=$("$PLUGIN_ROOT/scripts/detect-installed.sh" 2>/dev/null)
+INSTALLED=$("$ROOT/scripts/detect-installed.sh" 2>/dev/null)
 
 # 2. Analyze repo context
-REPO_CONTEXT=$("$PLUGIN_ROOT/scripts/analyze-context.sh" 2>/dev/null)
+REPO_CONTEXT=$("$ROOT/scripts/analyze-context.sh" 2>/dev/null)
 ```
 
 **Display Step 1 results:**
@@ -181,10 +183,11 @@ Current setup:
 **Only run this step if `ANALYZE_SESSIONS=true`.**
 
 ```bash
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-${DROID_PLUGIN_ROOT}}"
+ROOT="$(git rev-parse --show-toplevel)"
+OPENCODE_DIR="$ROOT/.opencode"
 
 # Run session parser for CURRENT PROJECT ONLY (uses cwd by default)
-SESSION_INSIGHTS=$("$PLUGIN_ROOT/scripts/parse-sessions.py" --max-sessions 50 2>/dev/null)
+SESSION_INSIGHTS=$("$ROOT/scripts/parse-sessions.py" --max-sessions 50 2>/dev/null)
 ```
 
 **Display Step 2 results - ALWAYS show what was found before matching:**
@@ -357,20 +360,21 @@ If `--score` mode, stop here.
 Run the matching script with context and optional user input:
 
 ```bash
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-${DROID_PLUGIN_ROOT}}"
+ROOT="$(git rev-parse --show-toplevel)"
+OPENCODE_DIR="$ROOT/.opencode"
 
 # Include user context if provided (dramatically improves accuracy)
 if [ -n "$USER_CONTEXT" ]; then
     if [ "$EXPLAIN" = "true" ]; then
-        MATCHES=$(echo "$CONTEXT" | python3 "$PLUGIN_ROOT/scripts/match-recommendations.py" --user-context "$USER_CONTEXT" --explain)
+        MATCHES=$(echo "$CONTEXT" | python3 "$ROOT/scripts/match-recommendations.py" --user-context "$USER_CONTEXT" --explain)
     else
-        MATCHES=$(echo "$CONTEXT" | python3 "$PLUGIN_ROOT/scripts/match-recommendations.py" --user-context "$USER_CONTEXT")
+        MATCHES=$(echo "$CONTEXT" | python3 "$ROOT/scripts/match-recommendations.py" --user-context "$USER_CONTEXT")
     fi
 else
     if [ "$EXPLAIN" = "true" ]; then
-        MATCHES=$(echo "$CONTEXT" | python3 "$PLUGIN_ROOT/scripts/match-recommendations.py" --explain)
+        MATCHES=$(echo "$CONTEXT" | python3 "$ROOT/scripts/match-recommendations.py" --explain)
     else
-        MATCHES=$(echo "$CONTEXT" | python3 "$PLUGIN_ROOT/scripts/match-recommendations.py")
+        MATCHES=$(echo "$CONTEXT" | python3 "$ROOT/scripts/match-recommendations.py")
     fi
 fi
 ```
@@ -466,12 +470,13 @@ Select to install: [1,2,3] or 'all' or 'none'
 If `DISCOVER=true`, run an optional live search for novel optimizations:
 
 ```bash
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-${DROID_PLUGIN_ROOT}}"
+ROOT="$(git rev-parse --show-toplevel)"
+OPENCODE_DIR="$ROOT/.opencode"
 
 if [ -n "$USER_CONTEXT" ]; then
-  DISCOVERY=$(echo "$CONTEXT" | python3 "$PLUGIN_ROOT/scripts/discover-community.py" --user-context "$USER_CONTEXT" || echo '{"enabled":false,"source":"none","discoveries":[],"queries":[],"reason":"discovery script failed"}')
+  DISCOVERY=$(echo "$CONTEXT" | python3 "$ROOT/scripts/discover-community.py" --user-context "$USER_CONTEXT" || echo '{"enabled":false,"source":"none","discoveries":[],"queries":[],"reason":"discovery script failed"}')
 else
-  DISCOVERY=$(echo "$CONTEXT" | python3 "$PLUGIN_ROOT/scripts/discover-community.py" || echo '{"enabled":false,"source":"none","discoveries":[],"queries":[],"reason":"discovery script failed"}')
+  DISCOVERY=$(echo "$CONTEXT" | python3 "$ROOT/scripts/discover-community.py" || echo '{"enabled":false,"source":"none","discoveries":[],"queries":[],"reason":"discovery script failed"}')
 fi
 ```
 
@@ -509,7 +514,7 @@ SNAPSHOT_DIR="${HOME}/.flux/snapshots/${SNAPSHOT_ID}"
 mkdir -p "$SNAPSHOT_DIR"
 
 # Backup relevant configs
-cp ~/.claude/settings.json "$SNAPSHOT_DIR/" 2>/dev/null
+cp $ROOT/.opencode/opencode.json "$SNAPSHOT_DIR/" 2>/dev/null
 cp .mcp.json "$SNAPSHOT_DIR/" 2>/dev/null
 cp package.json "$SNAPSHOT_DIR/" 2>/dev/null
 ```
@@ -520,26 +525,27 @@ Based on category, use the appropriate installer:
 
 **For MCPs:**
 ```bash
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-${DROID_PLUGIN_ROOT}}"
+ROOT="$(git rev-parse --show-toplevel)"
+OPENCODE_DIR="$ROOT/.opencode"
 MCP_CONFIG='{"command":"npx","args":["-y","@context7/mcp"]}'
-"$PLUGIN_ROOT/scripts/install-mcp.sh" "<name>" "$MCP_CONFIG"
+"$ROOT/scripts/install-mcp.sh" "<name>" "$MCP_CONFIG"
 ```
 
 **For CLI tools:**
 ```bash
-"$PLUGIN_ROOT/scripts/install-cli.sh" "<name>" "<install_command>" "<type>"
+"$ROOT/scripts/install-cli.sh" "<name>" "<install_command>" "<type>"
 # e.g., install-cli.sh jq "brew install jq" brew
 ```
 
 **For Plugins:**
 ```bash
-"$PLUGIN_ROOT/scripts/install-plugin.sh" "<name>" "<repo>"
+"$ROOT/scripts/install-plugin.sh" "<name>" "<repo>"
 # Returns instructions for user to run in Claude Code
 ```
 
 **For Skills:**
 ```bash
-"$PLUGIN_ROOT/scripts/install-skill.sh" "<name>" "<source>" "<scope>"
+"$ROOT/scripts/install-skill.sh" "<name>" "<source>" "<scope>"
 # scope: user (default) or project
 ```
 
@@ -563,7 +569,7 @@ Installing: <name>
 Use the verification script:
 
 ```bash
-"$PLUGIN_ROOT/scripts/verify-install.sh" "<name>" "<type>" "<arg>"
+"$ROOT/scripts/verify-install.sh" "<name>" "<type>" "<arg>"
 ```
 
 Types:
@@ -590,7 +596,7 @@ Error: <error message>
 
 If rollback requested:
 ```bash
-"$PLUGIN_ROOT/scripts/rollback.sh" "<snapshot_id>"
+"$ROOT/scripts/rollback.sh" "<snapshot_id>"
 ```
 
 To list available snapshots:
