@@ -1,0 +1,65 @@
+name: Version Guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - '.opencode/version'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, 'chore: bump version to')"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Ensure version files are in sync
+        run: |
+          PKG_VERSION=$(jq -r '.version' package.json)
+          FILE_VERSION=$(cat .opencode/version 2>/dev/null || echo "missing")
+
+          FAILED=0
+
+          if [[ "$PKG_VERSION" != "$FILE_VERSION" ]]; then
+            echo "::error::package.json version '${PKG_VERSION}' does not match .opencode/version '${FILE_VERSION}'"
+            FAILED=1
+          fi
+
+          if [[ "$FAILED" -eq 1 ]]; then
+            echo ""
+            echo "Version files must stay in sync."
+            exit 1
+          fi
+
+          echo "Versions OK: package.json=${PKG_VERSION}, .opencode/version=${FILE_VERSION}"
+
+      - name: Open issue if guard fails
+        if: failure() && github.event_name == 'push'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              labels: 'version-guard',
+              state: 'open'
+            });
+            if (existing.data.length > 0) {
+              console.log('Issue already exists, skipping');
+              return;
+            }
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: 'Version guard failed: version files out of sync',
+              body: `The version files are out of sync on \`main\`.\n\n**Fix:** Ensure \`package.json\` version matches \`.opencode/version\`.\n\nTriggered by commit: ${context.sha}`,
+              labels: ['version-guard', 'bug']
+            });

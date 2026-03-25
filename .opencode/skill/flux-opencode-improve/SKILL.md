@@ -59,7 +59,7 @@ Follow [workflow.md](workflow.md) exactly.
 
 ## Session Analysis Consent
 
-Before reading any session files from `~/.claude/projects/`, you MUST:
+Before reading any session files from `~/.opencode/sessions/`, you MUST:
 
 1. Display the privacy notice (what data is analyzed)
 2. Use `mcp_question` tool to ask for consent

@@ -1,0 +1,237 @@
+name: Auto Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  auto-release:
+    # Skip version bump commits and release commits
+    if: >-
+      !contains(github.event.head_commit.message, '[skip ci]') &&
+      !startsWith(github.event.head_commit.message, 'release:') &&
+      !startsWith(github.event.head_commit.message, 'chore: bump version')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Get last release tag
+        id: last_tag
+        run: |
+          TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          if [ -z "$TAG" ]; then
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "No previous release tag found"
+          else
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "Last release: $TAG"
+          fi
+
+      - name: Analyze commits since last release
+        id: analyze
+        run: |
+          TAG="${{ steps.last_tag.outputs.tag }}"
+          if [ -z "$TAG" ]; then
+            RANGE="HEAD"
+          else
+            RANGE="${TAG}..HEAD"
+          fi
+
+          COMMITS=$(git log "$RANGE" --pretty=format:"%s" 2>/dev/null || echo "")
+          if [ -z "$COMMITS" ]; then
+            echo "release_needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          HAS_BREAKING=false
+          HAS_FEAT=false
+          HAS_FIX=false
+
+          while IFS= read -r msg; do
+            if echo "$msg" | grep -qiE '^[a-z]+(\(.+\))?!:' || echo "$msg" | grep -qi 'BREAKING CHANGE'; then
+              HAS_BREAKING=true
+            elif echo "$msg" | grep -qiE '^feat(\(.+\))?:'; then
+              HAS_FEAT=true
+            elif echo "$msg" | grep -qiE '^fix(\(.+\))?:'; then
+              HAS_FIX=true
+            fi
+          done <<< "$COMMITS"
+
+          if $HAS_BREAKING; then
+            echo "bump=major" >> "$GITHUB_OUTPUT"
+            echo "release_needed=true" >> "$GITHUB_OUTPUT"
+          elif $HAS_FEAT; then
+            echo "bump=minor" >> "$GITHUB_OUTPUT"
+            echo "release_needed=true" >> "$GITHUB_OUTPUT"
+          elif $HAS_FIX; then
+            echo "bump=patch" >> "$GITHUB_OUTPUT"
+            echo "release_needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_needed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compute next version
+        if: steps.analyze.outputs.release_needed == 'true'
+        id: version
+        run: |
+          TAG="${{ steps.last_tag.outputs.tag }}"
+          BUMP="${{ steps.analyze.outputs.bump }}"
+          CURRENT="${TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+
+          case "$BUMP" in
+            major) NEXT="$((MAJOR + 1)).0.0" ;;
+            minor) NEXT="${MAJOR}.$((MINOR + 1)).0" ;;
+            patch) NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
+          esac
+
+          echo "version=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "Next version: v$NEXT ($BUMP bump)"
+
+      - name: Build release notes
+        if: steps.analyze.outputs.release_needed == 'true'
+        id: notes
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.last_tag.outputs.tag }}"
+          VERSION="${{ steps.version.outputs.version }}"
+          REPO="${{ github.repository }}"
+
+          if [ -z "$TAG" ]; then
+            RANGE="HEAD"
+          else
+            RANGE="${TAG}..HEAD"
+          fi
+
+          RANGE_SHAS=$(git log "$RANGE" --pretty=format:"%H" 2>/dev/null || echo "")
+
+          PR_NUMS=$(git log "$RANGE" --pretty=format:"%s" \
+            | grep -oE '#[0-9]+' | tr -d '#' | sort -un || echo "")
+
+          PR_JSON="[]"
+          if [ -n "$PR_NUMS" ]; then
+            ITEMS="["
+            FIRST=true
+            for NUM in $PR_NUMS; do
+              ITEM=$(gh pr view "$NUM" --repo "$REPO" \
+                --json number,title,body,labels,state,mergeCommit 2>/dev/null || echo "")
+              [ -z "$ITEM" ] && continue
+
+              STATE=$(echo "$ITEM" | jq -r '.state // ""' 2>/dev/null)
+              [ "$STATE" != "MERGED" ] && continue
+
+              MERGE_SHA=$(echo "$ITEM" | jq -r '.mergeCommit.oid // ""' 2>/dev/null)
+              if [ -n "$MERGE_SHA" ] && [ -n "$RANGE_SHAS" ]; then
+                echo "$RANGE_SHAS" | grep -q "$MERGE_SHA" || continue
+              fi
+
+              $FIRST && FIRST=false || ITEMS="${ITEMS},"
+              ITEMS="${ITEMS}${ITEM}"
+            done
+            ITEMS="${ITEMS}]"
+            PR_JSON="$ITEMS"
+          fi
+
+          PR_COUNT=$(echo "$PR_JSON" | jq 'length')
+
+          FEAT_PRS=""
+          FIX_PRS=""
+          OTHER_PRS=""
+
+          for i in $(seq 0 $((PR_COUNT - 1))); do
+            PR_TITLE=$(echo "$PR_JSON" | jq -r ".[$i].title")
+            PR_NUM=$(echo "$PR_JSON" | jq -r ".[$i].number")
+            PR_BODY=$(echo "$PR_JSON" | jq -r ".[$i].body // \"\"")
+
+            echo "$PR_TITLE" | grep -qiE 'bump version|skip ci|^release:' && continue
+
+            PR_DESC=""
+            if [ -n "$PR_BODY" ]; then
+              PR_DESC=$(echo "$PR_BODY" | sed -n '/^## \(Summary\|What this PR does\)/,/^## /{/^## \(Summary\|What this PR does\)/d;/^## /d;p;}' | sed '/^$/d' | head -5)
+              if [ -z "$PR_DESC" ]; then
+                PR_DESC=$(echo "$PR_BODY" | sed '/^## /,$d' | sed '/^$/d' | head -3)
+              fi
+            fi
+
+            CLEAN_TITLE=$(echo "$PR_TITLE" | sed -E 's/^(feat|fix|docs|refactor|chore|ci|test|perf|style|build)(\([^)]*\))?[!]?:\s*//')
+
+            ENTRY="### ${CLEAN_TITLE} (#${PR_NUM})\n\n"
+            if [ -n "$PR_DESC" ]; then
+              ENTRY="${ENTRY}${PR_DESC}\n\n"
+            fi
+
+            if echo "$PR_TITLE" | grep -qiE '^feat(\(.+\))?[!]?:'; then
+              FEAT_PRS="${FEAT_PRS}${ENTRY}"
+            elif echo "$PR_TITLE" | grep -qiE '^fix(\(.+\))?[!]?:'; then
+              FIX_PRS="${FIX_PRS}${ENTRY}"
+            else
+              OTHER_PRS="${OTHER_PRS}${ENTRY}"
+            fi
+          done
+
+          # Fallback: use commits if no PRs
+          if [ "$PR_COUNT" -eq 0 ] || [ -z "${FEAT_PRS}${FIX_PRS}${OTHER_PRS}" ]; then
+            SUBJECTS=$(git log "$RANGE" --pretty=format:"%s" | grep -v "chore: bump version" | grep -v "\[skip ci\]" || true)
+            while IFS= read -r msg; do
+              [ -z "$msg" ] && continue
+              CLEAN=$(echo "$msg" | sed -E 's/^(feat|fix|docs|refactor|chore|ci|test|perf|style|build)(\([^)]*\))?[!]?:\s*//')
+              if echo "$msg" | grep -qiE '^feat(\(.+\))?:'; then
+                FEAT_PRS="${FEAT_PRS}### ${CLEAN}\n\n"
+              elif echo "$msg" | grep -qiE '^fix(\(.+\))?:'; then
+                FIX_PRS="${FIX_PRS}### ${CLEAN}\n\n"
+              else
+                OTHER_PRS="${OTHER_PRS}### ${CLEAN}\n\n"
+              fi
+            done <<< "$SUBJECTS"
+          fi
+
+          BODY="## What's New\n\n"
+          [ -n "$FEAT_PRS" ] && BODY="${BODY}${FEAT_PRS}"
+          [ -n "$FIX_PRS" ] && BODY="${BODY}---\n\n## Bug Fixes\n\n${FIX_PRS}"
+          [ -n "$OTHER_PRS" ] && BODY="${BODY}---\n\n## Other\n\n${OTHER_PRS}"
+
+          BODY="${BODY}---\n\n## PRs\n\n"
+          for i in $(seq 0 $((PR_COUNT - 1))); do
+            PR_TITLE=$(echo "$PR_JSON" | jq -r ".[$i].title")
+            PR_NUM=$(echo "$PR_JSON" | jq -r ".[$i].number")
+            echo "$PR_TITLE" | grep -qiE 'bump version|skip ci|^release:' && continue
+            BODY="${BODY}- #${PR_NUM} — ${PR_TITLE}\n"
+          done
+
+          [ -n "$TAG" ] && BODY="${BODY}\n## Full Changelog\n\nhttps://github.com/${REPO}/compare/${TAG}...v${VERSION}\n"
+
+          echo -e "$BODY" > /tmp/release-notes.md
+
+          TITLE="v${VERSION}"
+          FIRST_FEAT_TITLE=$(echo "$PR_JSON" | jq -r '[.[] | select(.title | test("^feat"; "i"))][0].title // ""')
+          if [ -n "$FIRST_FEAT_TITLE" ] && [ "$FIRST_FEAT_TITLE" != "" ]; then
+            SHORT=$(echo "$FIRST_FEAT_TITLE" | sed -E 's/^feat(\([^)]*\))?[!]?:\s*//' | cut -c1-60)
+            SHORT=$(echo "$SHORT" | sed 's/^./\U&/')
+            TITLE="v${VERSION} — ${SHORT}"
+          fi
+          echo "title=${TITLE}" >> "$GITHUB_OUTPUT"
+
+      - name: Create tag and GitHub release
+        if: steps.analyze.outputs.release_needed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+
+          git tag "v${VERSION}"
+          git push origin "v${VERSION}"
+
+          gh release create "v${VERSION}" \
+            --target main \
+            --title "${{ steps.notes.outputs.title }}" \
+            --notes-file /tmp/release-notes.md
+
+          echo "Released v${VERSION}"
