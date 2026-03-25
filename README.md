@@ -3,10 +3,12 @@
 # Flux for OpenCode
 
 [![Version](https://img.shields.io/badge/version-v0.3.0-green)](./CHANGELOG.md)
-[![Status](https://img.shields.io/badge/status-stable-brightgreen)](./CHANGELOG.md)
+[![Upstream](https://img.shields.io/badge/upstream-v2.3.1-blue)](https://github.com/Nairon-AI/flux/releases/tag/v2.3.1)
 [![Skills](https://img.shields.io/badge/skills-36-blue)](./PORT-TRACKER.md)
 [![Commands](https://img.shields.io/badge/commands-36-blue)](./PORT-TRACKER.md)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/CEQMd6fmXk)
+
+`[████████░░░] ~80%` feature parity with upstream
 
 **Native port of [Flux](https://github.com/Nairon-AI/flux) for [OpenCode](https://github.com/anomalyco/opencode).**
 
@@ -16,7 +18,7 @@
 
 ## What's New in v0.3.0
 
-**Major feature port** from upstream Flux — 15 new skills, 18 new commands, 3 hooks, 10 scripts, and full install infrastructure.
+**Major feature port** from upstream Flux — 15 new skills, 18 new commands, 3 hooks, 10 scripts, and full install infrastructure. Parity jumps from ~45% to ~80%.
 
 ### Brain Vault (persistent memory across sessions)
 - `/flux:brain` — Read/write brain files for persistent knowledge
@@ -43,39 +45,69 @@
 
 ---
 
-## Feature Parity
+## Feature Parity with Upstream (Claude Code v2.3.1)
+
+### Core Workflow — Ported
 
 | Feature | Status | Notes |
 |---------|--------|-------|
 | `/flux:plan` | ✅ | Core workflow |
-| `/flux:work` | ✅ | Core workflow |
+| `/flux:work` | ✅ | Core workflow (sequential task execution) |
 | `/flux:scope` | ✅ | Double Diamond scoping |
-| `/flux:interview` | ✅ | Requirements discovery |
 | `/flux:sync` | ✅ | State sync |
-| `/flux:impl-review` | ✅ | Implementation review |
+| `/flux:impl-review` | ✅ | Single-model per-task review |
 | `/flux:plan-review` | ✅ | Plan review |
-| `/flux:epic-review` | ✅ | Epic review |
-| `/flux:prime` | ✅ | Codebase analysis |
+| `/flux:epic-review` | ✅ | Epic review (basic — see below for missing phases) |
+| `/flux:prime` | ✅ | Codebase analysis (8 pillars) |
+| `/flux:setup` | ✅ | Project initialization |
 | `/flux:contribute` | ✅ | Bug fix PRs |
-| `/flux:desloppify` | ✅ | Code quality |
-| `/flux:brain` | ✅ | **NEW** Persistent memory |
-| `/flux:reflect` | ✅ | **NEW** Session learnings |
-| `/flux:meditate` | ✅ | **NEW** Brain vault audit |
-| `/flux:ruminate` | ✅ | **NEW** History mining |
-| `/flux:threat-model` | ✅ | **NEW** STRIDE threat model |
-| `/flux:security-scan` | ✅ | **NEW** Vulnerability scanning |
-| `/flux:security-review` | ✅ | **NEW** Security review |
-| `/flux:vuln-validate` | ✅ | **NEW** Finding validation |
-| `/flux:rca` | ✅ | **NEW** Root cause analysis |
-| `/flux:propose` | ✅ | **NEW** Stakeholder proposals |
-| `/flux:gate` | ✅ | **NEW** Staging gate |
-| `/flux:skill-builder` | ✅ | **NEW** Skill creation |
-| `/flux:improve-agents-md` | ✅ | **NEW** AGENTS.md optimization |
-| `/flux:release` | ✅ | **NEW** Release management |
-| `/flux:status` | ✅ | **NEW** Workflow status |
-| `/flux:improve` | ⚠️ | Needs SQLite session adapter |
+| `/flux:desloppify` | ✅ | Code quality scanning |
+| `/flux:ralph-init` | ✅ | Autonomous overnight mode |
+| `/flux:worktree-kit` | ✅ | Git worktree management |
+| `/flux:export-context` | ✅ | RepoPrompt context export |
+| `fluxctl` CLI | ✅ | All commands passing |
+
+### v2.0+ Features — Now Ported
+
+| Feature | Upstream Version | Status | Notes |
+|---------|-----------------|--------|-------|
+| **Brain Vault** | v2.0.0 | ✅ | `/flux:brain` — area-organized pitfalls, principles, conventions |
+| **`/flux:reflect`** | v2.0.0 | ✅ | Post-session learning capture + skill extraction |
+| **`/flux:ruminate`** | v2.0.0 | ✅ | Mine past conversations for uncaptured patterns |
+| **`/flux:meditate`** | v2.0.0 | ✅ | Audit and evolve brain vault |
+| **Self-Improving Harness** | v2.0.0 | ✅ | Recommendation pulse, meditate auto-nudge (via hooks) |
+| **`/flux:release`** | v2.0.0 | ✅ | Version-safe releases with manifest sync |
+| **Security Scan in Review** | v2.0.0 | ✅ | STRIDE analysis via `/flux:security-review` |
+| **`/flux:propose`** | v2.1.0 | ✅ | Stakeholder proposals with implicit detection |
+| **`/flux:rca`** | v2.2.0 | ✅ | Root cause analysis (Reproduce → Investigate → Fix → Learn) |
+
+### v2.0+ Features — Not Yet Ported
+
+| Feature | Upstream Version | What it does |
+|---------|-----------------|--------------|
+| **Adversarial Dual-Model Review** | v2.0.0 | Two reviewer models form independent verdicts with consensus merge |
+| **BYORB (Bring Your Own Review Bot)** | v2.0.0 | Greptile and CodeRabbit integration with self-heal loop |
+| **Browser QA in Review** | v2.0.0 | Agent-browser testing during epic review |
+| **Review Severity Threshold** | v2.0.0 | Configurable which severities to auto-fix |
+| **Anti-Sycophancy Hardening** | v2.2.1 | Brain vault loaded into review prompts |
+| **Human Review (Critique TUI)** | v2.3.0 | Opt-in terminal diff review after AI reviews |
+| **Linear Integration** | v1.9.9 | Epic/task sync to Linear |
+
+### Partially Ported
+
+| Feature | Status | What's missing |
+|---------|--------|---------------|
+| `/flux:improve` | ⚠️ | Needs SQLite session adapter for OpenCode's session format |
 | `/flux:score` | ⚠️ | Needs SQLite session adapter |
-| `/flux:profile` | ⚠️ | Needs config adapter |
+| `/flux:profile` | ⚠️ | Needs config adapter for OpenCode's config format |
+| `/flux:interview` | ⚠️ | Removed from upstream — functionality merged into `/flux:scope` |
+
+### Deprecated in This Port
+
+| Feature | Notes |
+|---------|-------|
+| `memory-scout` agent | Deprecated upstream — replaced by brain vault |
+| `fluxctl memory` commands | Deprecated upstream — replaced by brain vault |
 
 **36 skills** · **36 commands** · **21 agents** · **3 hooks** · **18 scripts**
 
@@ -167,25 +199,6 @@ See [docs/architecture.md](docs/architecture.md) for the full execution flow.
 
 ---
 
-## CLI Test Results
-
-| Command | Status | Command | Status |
-|---------|--------|---------|--------|
-| `init` | ✅ | `memory init` | ✅ |
-| `detect` | ✅ | `memory add` | ✅ |
-| `status` | ✅ | `memory list` | ✅ |
-| `config get/set` | ✅ | `checkpoint save` | ✅ |
-| `epic create` | ✅ | `checkpoint restore` | ✅ |
-| `epics` | ✅ | `validate` | ✅ |
-| `task create` | ✅ | `cat` | ✅ |
-| `tasks` | ✅ | `block` | ✅ |
-| `show` | ✅ | `dep add` | ✅ |
-| `ready` | ✅ | `ralph *` | ✅ |
-| `start` | ✅ | `opencode *` | ✅ |
-| `done` | ✅ | `list` | ✅ |
-
----
-
 ## License
 
 MIT
@@ -194,6 +207,6 @@ MIT
 
 <p align="center">
   <a href="https://discord.gg/CEQMd6fmXk">Discord</a> ·
-  <a href="https://github.com/Nairon-AI/flux">Upstream</a> ·
+  <a href="https://github.com/Nairon-AI/flux">Upstream (Claude Code)</a> ·
   <a href="./PORT-TRACKER.md">Port Tracker</a>
 </p>
